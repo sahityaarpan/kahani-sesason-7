@@ -344,3 +344,70 @@ it("protects the admin schedule and exports an XLSX with both roles", async () =
   expect(worksheet.match(/<row r=/g)).toHaveLength(53);
   expect(worksheet).not.toContain("<f>");
 });
+it("lets the organizer remove one booking and reuse its date and contact details", async () => {
+  const isolated = await setup();
+  const password = "synthetic-test-password-only";
+  const env = { ...isolated.env, ADMIN_PASSWORD: password };
+  const adminOrigin = "https://example.workers.dev";
+  const book = (booking: ReturnType<typeof data>) =>
+    call("register", booking, origin, env);
+  const action = (
+    reference: string,
+    intent: string,
+    authenticated = true,
+    from = adminOrigin,
+  ) =>
+    worker.fetch(
+      new Request(adminOrigin + "/admin/cancel", {
+        method: "POST",
+        headers: {
+          Origin: from,
+          ...(authenticated
+            ? { Authorization: "Basic " + btoa("organizer:" + password) }
+            : {}),
+        },
+        body: new URLSearchParams({ reference, intent }),
+      }),
+      env,
+    );
+  try {
+    const anchor = data(0, "anchor", 18);
+    const storyteller = data(0, "storyteller", 19);
+    const anchorResult = await book(anchor);
+    expect(anchorResult.status).toBe(201);
+    expect((await book(storyteller)).status).toBe(201);
+    const { reference } = await anchorResult.json();
+    expect((await action(reference, "remove", false)).status).toBe(401);
+    expect(
+      (await action(reference, "remove", true, "https://elsewhere.example"))
+        .status,
+    ).toBe(403);
+    const preview = await action(reference, "preview");
+    expect(preview.status).toBe(200);
+    expect(await preview.text()).toContain("Confirm removal");
+    const availability = async (role: string) =>
+      (
+        await (
+          await call("availability?role=" + role, undefined, origin, env)
+        ).json()
+      ).slots[0].status;
+    expect(await availability("anchor")).toBe("booked");
+    const removal = await action(reference, "remove");
+    expect(removal.status).toBe(303);
+    expect(removal.headers.get("location")).toBe("/admin?removed=1");
+    expect(await availability("anchor")).toBe("available");
+    expect(await availability("storyteller")).toBe("booked");
+    expect(
+      await env.DB.prepare(
+        "SELECT count(*) n FROM audit_log WHERE action='cancel'",
+      ).first("n"),
+    ).toBe(1);
+    expect((await book({ ...anchor, key: crypto.randomUUID() })).status).toBe(
+      201,
+    );
+    expect((await action(reference, "remove")).status).toBe(409);
+    expect(await availability("anchor")).toBe("booked");
+  } finally {
+    await isolated.close();
+  }
+});

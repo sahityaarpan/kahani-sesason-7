@@ -6,7 +6,7 @@ Open the [private organizer schedule](https://kahani-sesason-7.rahulsharma-rahul
 npx.cmd wrangler secret put ADMIN_PASSWORD --profile kahaniyan-production --config backend/wrangler.jsonc
 ```
 
-Use the terminal below for cancellations, corrections and other changes. Use a private Windows profile without recording session output.
+To free a future Sunday slot, select **Remove and reopen** under the specific Anchor or Storyteller booking, then choose **Confirm removal**. The participant disappears from the active schedule and Excel export. Cancellation releases their original email and phone for re-registration and keeps an audit record. The other role’s booking stays in place. If a Google Calendar invitation was already sent, cancel it in Google Calendar. Use the terminal below for corrections, date blocks and permanent data deletion. Use a private Windows profile without recording session output.
 
 ## Authenticate for the session
 
