@@ -1,0 +1,54 @@
+name: Verify and publish Kahaniyan
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run check
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - run: npm run build
+        env:
+          VITE_API: ${{ vars.VITE_API }}
+          VITE_SITE_KEY: ${{ vars.VITE_SITE_KEY }}
+      - if: github.ref == 'refs/heads/main' && vars.PUBLISH_PAGES == 'yes'
+        env:
+          API: ${{ vars.VITE_API }}
+          KEY: ${{ vars.VITE_SITE_KEY }}
+        run: |
+          [[ "$API" =~ ^https://[a-z0-9.-]+\.workers\.dev$ ]]
+          [[ "$KEY" == 0x* ]]
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && vars.PUBLISH_PAGES == 'yes'
+        with:
+          path: dist
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && vars.PUBLISH_PAGES == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: pages

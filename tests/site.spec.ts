@@ -1,0 +1,110 @@
+import { test, expect, type Page } from "@playwright/test";
+async function screenshot(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "docs/screens/" + name + ".png",
+    fullPage: true,
+  });
+}
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (err) => console.log(err.message));
+  page.setDefaultTimeout(6000);
+  await page.route("https://challenges.cloudflare.com/**", (r) =>
+    r.fulfill({
+      contentType: "text/javascript",
+      body: 'window.turnstile={render(el,o){o.callback("synthetic");return "id"},remove(){}}',
+    }),
+  );
+});
+test("poster, mobile, Hindi default, routes and list", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator("html")).toHaveAttribute("lang", "hi");
+  await expect(page.locator(".art img")).toBeVisible();
+  expect(
+    await page
+      .locator(".art img")
+      .evaluate((el: HTMLImageElement) => el.naturalWidth),
+  ).toBeGreaterThan(0);
+  await screenshot(page, "desktop");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await screenshot(page, "mobile");
+  await page.goto("./#anchor");
+  await page.reload();
+  await expect(page.locator(".grid .available")).toHaveCount(5);
+  await screenshot(page, "calendar");
+  await page.getByText("English").click();
+  await page.reload();
+  await page.getByText("Available Dates").click();
+  await expect(page.locator(".list button")).toHaveCount(52);
+  await page.goto("./#privacy");
+  await expect(page.locator("h1")).toHaveText("Privacy Policy");
+});
+test("a newly unavailable date preserves form input", async ({ page }) => {
+  await page.goto("./#anchor");
+  await page.getByText("English").click();
+  await page.locator(".grid .available").nth(2).click();
+  await page.getByText("Continue").click();
+  await page.locator("[autocomplete=name]").fill("Test Reader");
+  await page.route("**/api/availability*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.slots[2].status = "blocked";
+    await route.fulfill({ response, json });
+  });
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(page.locator(".grid .blocked")).toBeDisabled();
+  await page.locator(".grid .available").first().click();
+  await page.getByText("Continue").click();
+  await expect(page.locator("[autocomplete=name]")).toHaveValue("Test Reader");
+});
+for (const [i, role] of ["storyteller", "anchor"].entries())
+  test(role + " confirmation and downloads", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto("./#" + role);
+    await page.getByText("English").click();
+    await page.locator(".grid .available").first().click();
+    await page.getByText("Continue").click();
+
+    await page.locator("form button").click();
+    await expect(page.getByText("Enter a valid email address.")).toBeVisible();
+    await page.locator("[autocomplete=name]").fill("अनु शर्मा");
+    await page.getByText("हिन्दी").click();
+    await expect(page.locator("[autocomplete=name]")).toHaveValue("अनु शर्मा");
+    await page.locator("[type=tel]").fill("+91 98765432" + (10 + i));
+    await page.locator("[type=email]").fill(role + "@example.com");
+    await page.locator("[type=checkbox]").check();
+    await page.locator("form button").click();
+    await page.getByText("English").click();
+    await expect(page.getByText("Confirm Registration")).toBeEnabled();
+    if (!i) {
+      await screenshot(page, "review");
+      await page.route(
+        "**/api/register",
+        async (route) => {
+          await route.fetch();
+          await route.abort();
+        },
+        { times: 1 },
+      );
+      await page.getByText("Confirm Registration").click();
+      await expect(page.locator("[role=alert]")).toContainText("retry");
+    }
+    await page.getByText("Confirm Registration").click();
+    await expect(page.locator("article")).toContainText("KATHA27");
+    await page.getByText("हिन्दी").click();
+    await expect(page.locator("article")).toContainText("बधाई");
+    for (const index of [0, 3]) {
+      const download = page.waitForEvent("download");
+      await page.locator(".actions button").nth(index).click();
+      expect((await download).suggestedFilename()).toMatch(/png|ics/);
+    }
+    await page.reload();
+    await expect(page.locator(".grid .booked")).toBeDisabled();
+  });

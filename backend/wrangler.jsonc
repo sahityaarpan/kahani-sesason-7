@@ -1,0 +1,6 @@
+{
+"name":"kahaniyan-2027","main":"src/index.ts","compatibility_date":"2026-10-01",
+"d1_databases":[{"binding":"DB","database_name":"kahaniyan-2027","database_id":"REPLACE_WITH_DATABASE_ID","migrations_dir":"migrations"}],
+"ratelimits":[{"name":"LIMIT","namespace_id":"2027","simple":{"limit":10,"period":60}}],
+"observability":{"enabled":false}
+}
