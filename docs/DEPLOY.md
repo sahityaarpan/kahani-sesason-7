@@ -29,15 +29,15 @@ npx.cmd wrangler whoami
 Only after authorization to create remote resources, run the following once. Copy the returned database ID into the existing database_id field in backend/wrangler.jsonc. Keep the binding named DB. If Wrangler offers automatic edits, avoid adding a second binding. The database ID is an identifier. Never add tokens or secret keys to this file.
 
 ```powershell
-npx.cmd wrangler d1 create kahaniyan-2027
-npx.cmd wrangler d1 migrations apply kahaniyan-2027 --remote --config backend/wrangler.jsonc
-npx.cmd wrangler d1 execute kahaniyan-2027 --remote --config backend/wrangler.jsonc --command "SELECT role,count(*) slots,min(event_date),max(event_date) FROM event_slots GROUP BY role"
+npx.cmd wrangler d1 create kahani-sesason-7
+npx.cmd wrangler d1 migrations apply kahani-sesason-7 --remote --config backend/wrangler.jsonc
+npx.cmd wrangler d1 execute kahani-sesason-7 --remote --config backend/wrangler.jsonc --command "SELECT role,count(*) slots,min(event_date),max(event_date) FROM event_slots GROUP BY role"
 ```
 
 Check 52 per role, starting 2027-01-03 and ending 2027-12-26. Migration 0001 creates tables and defaults registration to closed. Migration 0002 seeds all 104 slots. To repair missing seeds only, run the following idempotent file. It preserves existing bookings and blocks.
 
 ```powershell
-npx.cmd wrangler d1 execute kahaniyan-2027 --remote --config backend/wrangler.jsonc --file backend/migrations/0002.sql
+npx.cmd wrangler d1 execute kahani-sesason-7 --remote --config backend/wrangler.jsonc --file backend/migrations/0002.sql
 ```
 
 ## 3. Turnstile and manual local testing
@@ -49,8 +49,8 @@ For local manual testing create a different managed widget restricted to localho
 ```powershell
 Copy-Item .env.example .env.local
 Copy-Item backend/.dev.vars.example backend/.dev.vars
-npx.cmd wrangler d1 migrations apply kahaniyan-2027 --local --config backend/wrangler.jsonc
-npx.cmd wrangler d1 execute kahaniyan-2027 --local --config backend/wrangler.jsonc --command "UPDATE settings SET opened=1"
+npx.cmd wrangler d1 migrations apply kahani-sesason-7 --local --config backend/wrangler.jsonc
+npx.cmd wrangler d1 execute kahani-sesason-7 --local --config backend/wrangler.jsonc --command "UPDATE settings SET opened=1"
 npx.cmd wrangler dev --local --config backend/wrangler.jsonc --port 8787
 ```
 

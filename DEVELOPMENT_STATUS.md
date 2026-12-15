@@ -1,10 +1,10 @@
 # Verification report • 15 December 2026
 
-**Local build and tests complete. Production approval and account setup pending.**
+**Production repository, Cloudflare Worker, D1 and managed Turnstile configured. Live registration starts closed.**
 
 ## Completed
 
-- Inspected the supplied poster and reviewed the public Puzzle Zone project tree, Vite configuration and Pages workflow read-only. Initialized an independent local Git repository with main and no remote.
+- Inspected the supplied poster and reviewed the public Puzzle Zone project tree, Vite configuration and Pages workflow read-only. Published the event source in the separate sahityaarpan/kahani-sesason-7 repository.
 - Implemented bilingual registration, shared role workflow, calendar and list, validation, review, image, print, clipboard, WhatsApp draft and UTC calendar download. The supplied JPEG was used directly. The logo is displayed from the poster.
 - Implemented public Worker routes, mandatory server-side verification, rate limit binding, D1 constraints and audit triggers, and the private organizer CLI. Prepared one combined GitHub verification and Pages workflow gated by PUBLISH_PAGES.
 - Installed locked dependencies. Reviewed [desktop](docs/screens/desktop.png), [mobile](docs/screens/mobile.png) and [calendar](docs/screens/calendar.png) captures. Fixed a trigger row-count issue, a React scroll effect and library compatibility issues during testing.
@@ -30,8 +30,8 @@ Each browser run covered the poster and direct links, language state, calendar a
 ## Remaining release checks
 
 1. Confirm the preferred organizer contact link, 90-day retention proposal and event start as cutoff. The current contact button opens the supplied organizer website. Manual purge is required. No OTP, email or SMS is configured.
-2. Approve the independent repository creation and public deployment before following [deployment](docs/DEPLOY.md). Configure D1, the actual widget, Worker secret, public variables and organizer token. The included local dist has no live API settings. Rebuild with the real public values.
-3. Exercise the real Cloudflare widget, rate limiting, authenticated REST administration, production CORS, GitHub Actions and Pages delivery in an approved environment. No cloud resources, private tokens or live participant records were used here.
+2. Set up the organizer’s individual D1 access token before opening registrations. The Cloudflare Worker secret and the public Pages build variables are configured.
+3. Verify the managed challenge and organizer controls during acceptance. The 104 production slots were verified without creating participant records.
 4. Verify actual Android Chrome, iPhone Safari, Samsung Internet and WhatsApp in-app browsers. WebKit emulation does not certify those devices. Check screen readers, print, calendar import, clipboard and WhatsApp handoff on devices. A formal WCAG audit and a timed user study are outstanding.
 5. Keep production closed until approved. Refer to [organizer operations](docs/ORGANIZER.md) for controls, exports, correction, cancellation and deletion.
-GitHub Pages target updated to the exact requested path, https://sahityaarpan.github.io/kahani-sesason-7/#home. Production deployment requires access to the sahityaarpan owner and Cloudflare configuration.
+GitHub Pages target is https://sahityaarpan.github.io/kahani-sesason-7/#home. The dedicated Worker is https://kahani-sesason-7.rahulsharma-rahul.workers.dev.
