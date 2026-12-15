@@ -56,10 +56,18 @@ export const details = z
       dial: "+" + phone.countryCallingCode,
     };
   });
+const slotFields = {
+  role: z.enum(roles),
+  date: z.string().refine((date) => sundays.includes(date)),
+};
+const holdToken = z.uuidv4();
+export const holdRequest = z.object({ ...slotFields, holdToken }).strict();
+export type HoldRequest = z.infer<typeof holdRequest>;
+
 export const booking = z
   .object({
-    role: z.enum(roles),
-    date: z.string().refine((d) => sundays.includes(d)),
+    ...slotFields,
+    holdToken: holdToken.optional(),
     details,
     key: z.uuidv4(),
     token: z.string().min(1).max(2048),

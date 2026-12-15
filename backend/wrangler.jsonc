@@ -16,6 +16,11 @@
       "namespace_id": "2027",
       "simple": { "limit": 10, "period": 60 },
     },
+    {
+      "name": "HOLD_LIMIT",
+      "namespace_id": "2028",
+      "simple": { "limit": 4, "period": 60 },
+    },
   ],
   "triggers": { "crons": ["*/10 * * * *"] },
   "observability": { "enabled": false },

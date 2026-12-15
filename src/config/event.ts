@@ -11,6 +11,7 @@ export const event = {
   retentionDays: 90,
   poster: "assets/event-poster.jpeg",
 };
+export const holdSeconds = 300;
 export const roles = ["storyteller", "anchor"] as const;
 export type Role = (typeof roles)[number];
 export const sundays = Array.from(
@@ -45,7 +46,7 @@ export function label(date: string, lang: string) {
 export type Slot = {
   date: string;
   role: Role;
-  status: "available" | "blocked" | "booked" | "elapsed";
+  status: "available" | "blocked" | "booked" | "elapsed" | "held";
   updated: string;
 };
 export type Schedule = {

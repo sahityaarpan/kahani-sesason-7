@@ -357,6 +357,14 @@ footer a {
 .calendar-actions.sticky .cta {
   margin-top: 6px;
 }
+.sunday-dates button.held {
+  background: #fff0d6;
+  color: #704418;
+}
+.hold-countdown {
+  color: #704418;
+  font-weight: 650;
+}
 .available {
   background: var(--soft);
   color: var(--green);

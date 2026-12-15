@@ -1,5 +1,6 @@
-import { booking } from "../../src/config/validation.ts";
+import { booking, holdRequest } from "../../src/config/validation.ts";
 import { event, roles, type Role, type Slot } from "../../src/config/event";
+import { releaseSlot, reserveSlot } from "./holds";
 import { admin } from "./admin";
 import { processNotifications } from "./notifications";
 import type { Providers } from "./notification-providers";
@@ -12,6 +13,7 @@ export interface Env extends Providers {
   ADMIN_PASSWORD?: string;
   DB: D1Database;
   LIMIT: RateLimit;
+  HOLD_LIMIT?: RateLimit;
   TURNSTILE_SECRET: string;
 }
 const prod = "https://sahityaarpan.github.io";
@@ -116,8 +118,12 @@ export default {
           .prepare(
             `SELECT event_date date,role,s.updated_at updated,
  CASE WHEN registration_id IS NOT NULL THEN 'booked' WHEN is_blocked THEN 'blocked'
- WHEN event_date||' '||?<=CURRENT_TIMESTAMP THEN 'elapsed' ELSE 'available' END status
- FROM event_slots s LEFT JOIN registrations r ON r.slot_id=s.slot_id AND r.status='confirmed' WHERE role=? ORDER BY event_date`,
+ WHEN event_date||' '||?<=CURRENT_TIMESTAMP THEN 'elapsed'
+ WHEN h.slot_id IS NOT NULL THEN 'held' ELSE 'available' END status
+ FROM event_slots s
+ LEFT JOIN registrations r ON r.slot_id=s.slot_id AND r.status='confirmed'
+ LEFT JOIN slot_holds h ON h.slot_id=s.slot_id AND h.expires_at>unixepoch()
+ WHERE role=? ORDER BY event_date`,
           )
           .bind(event.utc, role)
           .all<Slot>();
@@ -127,9 +133,38 @@ export default {
           blocked: 0,
           available: 0,
           elapsed: 0,
+          held: 0,
         };
         for (const s of slots) counts[s.status]++;
         return reply({ slots, counts });
+      }
+      if (
+        req.method === "POST" &&
+        (url.pathname === "/api/hold" || url.pathname === "/api/hold/release")
+      ) {
+        const release = url.pathname.endsWith("/release");
+        const limiter = release ? env.LIMIT : (env.HOLD_LIMIT ?? env.LIMIT);
+        if (!allowed || !limiter) return fail("security", 403);
+        const input = holdRequest.safeParse(await read(req));
+        if (!input.success) return fail("invalid", 400);
+        if (
+          !(
+            await limiter.limit({
+              key: "hold:" + (req.headers.get("CF-Connecting-IP") || "unknown"),
+            })
+          ).success
+        )
+          return fail("limit", 429);
+        const tokenHash = await hash(input.data.holdToken);
+        if (release) {
+          await releaseSlot(db, input.data, tokenHash);
+          return reply({ released: true });
+        }
+        const hold = await reserveSlot(db, input.data, tokenHash);
+        if (hold) return reply(hold);
+        if (!(await db.prepare("SELECT opened FROM settings").first("opened")))
+          return fail("closed", 409);
+        return fail("heldElsewhere", 409);
       }
       if (req.method !== "POST" || url.pathname !== "/api/register")
         return fail("missing", 404);
@@ -145,7 +180,7 @@ export default {
         return fail("limit", 429);
       const input = booking.safeParse(await read(req));
       if (!input.success) return fail("invalid", 400);
-      const { details: d, date, role, key, token } = input.data;
+      const { details: d, date, role, key, token, holdToken } = input.data;
       const fingerprint = await hash(JSON.stringify([key, date, role, d]));
       const id = await hash(key);
       const replay = async () => {
@@ -166,6 +201,7 @@ export default {
         return fail("security", 403);
       const previous = await replay();
       if (previous) return previous;
+      const holdHash = holdToken ? await hash(holdToken) : null;
       const reference =
         "KATHA" +
         String(event.year).slice(-2) +
@@ -177,7 +213,9 @@ export default {
         const result = await db
           .prepare(
             `INSERT INTO registrations(booking_reference,slot_id,full_name,country_iso_code,country_dial_code,phone_e164,email,normalized_email,consent_given,privacy_policy_version,idempotency_key,fingerprint,whatsapp_reminders)
- SELECT ?,slot_id,?,?,?,?,?,?,1,?,?,?,? FROM event_slots WHERE role=? AND event_date=?`,
+ SELECT ?,s.slot_id,?,?,?,?,?,?,1,?,?,?,? FROM event_slots s
+ LEFT JOIN slot_holds h ON h.slot_id=s.slot_id AND h.expires_at>unixepoch()
+ WHERE s.role=? AND s.event_date=? AND ((? IS NULL AND h.slot_id IS NULL) OR h.token_hash=?)`,
           )
           .bind(
             reference,
@@ -193,6 +231,8 @@ export default {
             Number(d.whatsappReminders === true),
             role,
             date,
+            holdHash,
+            holdHash,
           )
           .run();
         if (result.meta.changes > 0) {
@@ -201,7 +241,7 @@ export default {
           );
           return reply({ reference }, 201);
         }
-        return fail("invalid", 400);
+        return fail(holdToken ? "holdExpired" : "heldElsewhere", 409);
       } catch (e) {
         const retry = await replay();
         if (retry) return retry;

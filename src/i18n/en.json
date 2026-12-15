@@ -68,5 +68,9 @@
   "role": "Role",
   "date": "Date",
   "time": "Time",
-  "whatsappConsent": "Send me a WhatsApp reminder five days before my event (optional)."
+  "whatsappConsent": "Send me a WhatsApp reminder five days before my event (optional).",
+  "held": "On hold",
+  "heldElsewhere": "This slot is temporarily unavailable. Choose another date or try again in a few minutes.",
+  "holdExpired": "Your hold expired. Choose a date again to continue. Your details are still here.",
+  "holdCountdown": "Time left to confirm: {time}"
 }

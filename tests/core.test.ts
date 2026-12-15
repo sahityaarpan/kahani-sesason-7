@@ -430,3 +430,74 @@ it("lets the organizer remove one booking and reuse its date and contact details
     await isolated.close();
   }
 });
+
+it("holds one role slot for five minutes, rejects competing bookings and releases it on expiry or cancellation", async () => {
+  const isolated = await setup();
+  const { env } = isolated;
+  const owner = { ...data(0), holdToken: crypto.randomUUID() };
+  const stranger = {
+    ...data(0, "storyteller", 2),
+    holdToken: crypto.randomUUID(),
+  };
+  const anchor = { ...data(0, "anchor", 4), holdToken: crypto.randomUUID() };
+  const payload = ({ role, date, holdToken }: typeof owner) => ({
+    role,
+    date,
+    holdToken,
+  });
+  const acquire = (person: typeof owner) =>
+    call("hold", payload(person), origin, env);
+  const release = (person: typeof owner) =>
+    call("hold/release", payload(person), origin, env);
+  const book = (person: typeof owner | ReturnType<typeof data>) =>
+    call("register", person, origin, env);
+  const status = async (role: string) =>
+    (
+      await (
+        await call("availability?role=" + role, undefined, origin, env)
+      ).json()
+    ).slots[0].status;
+  const clock = (time: string) =>
+    env.DB.prepare("UPDATE test_time SET now=?").bind(time).run();
+
+  try {
+    const claims = await Promise.all([acquire(owner), acquire(stranger)]);
+    expect(claims.map((response) => response.status).sort()).toEqual([
+      200, 409,
+    ]);
+    const winner = claims[0].ok ? owner : stranger;
+    const loser = claims[0].ok ? stranger : owner;
+    expect(await claims.find((response) => response.ok)!.json()).toEqual({
+      remainingSeconds: 300,
+    });
+    expect(await status("storyteller")).toBe("held");
+    expect(await status("anchor")).toBe("available");
+    expect((await acquire(anchor)).status).toBe(200);
+    expect((await book(loser)).status).toBe(409);
+    expect((await book(data(0, "storyteller", 6))).status).toBe(409);
+    expect((await release(loser)).status).toBe(200);
+    expect(await status("storyteller")).toBe("held");
+    expect((await release(anchor)).status).toBe(200);
+    expect(await status("anchor")).toBe("available");
+    await clock("2026-12-15 00:04:59");
+    expect(await (await acquire(winner)).json()).toEqual({
+      remainingSeconds: 1,
+    });
+    await clock("2026-12-15 00:05:00");
+    expect(await status("storyteller")).toBe("available");
+    expect(await (await book(winner)).json()).toEqual({ error: "holdExpired" });
+    expect((await acquire(loser)).status).toBe(200);
+    expect((await book(loser)).status).toBe(201);
+    expect((await book(loser)).status).toBe(200);
+    expect(await status("storyteller")).toBe("booked");
+    expect((await acquire(winner)).status).toBe(409);
+    await env.DB.prepare(
+      "UPDATE registrations SET status='cancelled' WHERE normalized_email=?",
+    )
+      .bind(loser.details.email)
+      .run();
+    expect(await status("storyteller")).toBe("available");
+  } finally {
+    await isolated.close();
+  }
+});

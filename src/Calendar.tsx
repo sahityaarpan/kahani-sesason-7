@@ -1,4 +1,4 @@
-import { Check, LockKeyhole, Ban, History } from "lucide-react";
+import { Check, LockKeyhole, Ban, History, Clock3 } from "lucide-react";
 import { type Schedule, event, label } from "./config/event";
 import { useWords } from "./ui";
 
@@ -7,6 +7,7 @@ const statusIcons = {
   booked: LockKeyhole,
   blocked: Ban,
   elapsed: History,
+  held: Clock3,
 };
 
 export default function Calendar({
@@ -32,10 +33,19 @@ export default function Calendar({
   return (
     <>
       <div className="counts">
-        {(["total", "booked", "available", "blocked", "elapsed"] as const).map(
+        {(
+          [
+            "total",
+            "booked",
+            "available",
+            "blocked",
+            "elapsed",
+            "held",
+          ] as const
+        ).map(
           (key) =>
             (!!data.counts[key] ||
-              (key !== "elapsed" && key !== "blocked")) && (
+              (key !== "elapsed" && key !== "blocked" && key !== "held")) && (
               <div key={key}>
                 <strong>{data.counts[key]}</strong>
                 {t[key]}

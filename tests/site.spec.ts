@@ -151,3 +151,62 @@ for (const [i, role] of ["storyteller", "anchor"].entries())
     await page.reload();
     await expect(page.locator(".sunday-dates .booked")).toBeDisabled();
   });
+
+test("another browser sees a held slot as unavailable and can select it after release", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("./#anchor");
+  await page.getByText("English").click();
+  const chosen = page.locator(".sunday-dates .available").last();
+  const date = (await chosen.getAttribute("aria-label"))!.split(" · ")[0];
+  await chosen.click();
+  await page.getByText("Continue").click();
+  await expect(page.getByText(/Time left to confirm:/)).toBeVisible();
+  const other = await browser.newPage();
+  try {
+    await other.goto(new URL("#anchor", page.url()).href);
+    await other.getByText("English").click();
+    await expect(
+      other.getByRole("button", { name: date + " · On hold", exact: true }),
+    ).toBeDisabled();
+    const released = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/hold/release") && response.ok(),
+    );
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await released;
+    await other.reload();
+    await expect(
+      other.getByRole("button", { name: date + " · Available", exact: true }),
+    ).toBeEnabled();
+  } finally {
+    await other.close();
+  }
+});
+
+test("an expired hold returns to the calendar and preserves entered details", async ({
+  page,
+}) => {
+  await page.goto("./#storyteller");
+  await page.getByText("English").click();
+  await page.route(
+    "**/api/hold",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), remainingSeconds: 1.5 },
+      });
+    },
+    { times: 1 },
+  );
+  await page.locator(".sunday-dates .available").last().click();
+  await page.getByText("Continue").click();
+  await page.getByLabel("Full Name").fill("Test Storyteller");
+  await expect(page.getByRole("alert")).toContainText("Your hold expired.");
+  await page.locator(".sunday-dates .available").last().click();
+  await page.getByText("Continue").click();
+  await expect(page.getByLabel("Full Name")).toHaveValue("Test Storyteller");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+});

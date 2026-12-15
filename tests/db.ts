@@ -19,8 +19,15 @@ export async function setup() {
   const freeze = (sql: string) =>
     sql
       .replaceAll(">CURRENT_TIMESTAMP", ">(SELECT now FROM test_time)")
-      .replaceAll("<=CURRENT_TIMESTAMP", "<=(SELECT now FROM test_time)");
-  for (const file of ["0001", "0002", "0002", "0003_notifications"]) {
+      .replaceAll("<=CURRENT_TIMESTAMP", "<=(SELECT now FROM test_time)")
+      .replaceAll("unixepoch()", "unixepoch((SELECT now FROM test_time))");
+  for (const file of [
+    "0001",
+    "0002",
+    "0002",
+    "0003_notifications",
+    "0004_slot_holds",
+  ]) {
     const sql = readFileSync("backend/migrations/" + file + ".sql", "utf8");
     const statements = sql
       .split(/;\r?\n(?=CREATE|INSERT INTO (?:settings|notification_jobs)|$)/)

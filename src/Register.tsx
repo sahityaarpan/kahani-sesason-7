@@ -32,6 +32,26 @@ async function request(path: string, body?: unknown) {
   if (!res.ok) throw json.error;
   return json;
 }
+function HoldCountdown({ until }: { until: number }) {
+  const { t } = useWords();
+  const [seconds, setSeconds] = useState(() =>
+    Math.max(0, Math.ceil((until - Date.now()) / 1000)),
+  );
+  useEffect(() => {
+    function update() {
+      setSeconds(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+    }
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [until]);
+  const time =
+    Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  return (
+    <p className="hold-countdown">{t.holdCountdown.replace("{time}", time)}</p>
+  );
+}
+
 export default function Register({ role }: { role: Role }) {
   const { lang, t } = useWords();
   const [data, save] = useState<Schedule>(),
@@ -43,11 +63,13 @@ export default function Register({ role }: { role: Role }) {
     [reference, done] = useState(""),
     [token, verify] = useState(""),
     [attempt, reset] = useState(0),
-    [open, setOpen] = useState(false);
+    [open, setOpen] = useState(false),
+    [holdUntil, setHoldUntil] = useState(0);
   const widget = useRef<HTMLDivElement>(null),
     key = useRef(""),
     pending = useRef(false),
-    sequence = useRef(0);
+    sequence = useRef(0),
+    hold = useRef<{ date: string; holdToken: string }>(undefined);
   const person = details.safeParse(form).data;
   async function refresh() {
     const n = ++sequence.current;
@@ -68,7 +90,7 @@ export default function Register({ role }: { role: Role }) {
         refresh().catch(() => warn("network"));
     }
     sync();
-    const timer = setInterval(sync, 30000);
+    const timer = setInterval(sync, 15000);
     document.addEventListener("visibilitychange", sync);
     return () => {
       clearInterval(timer);
@@ -116,22 +138,81 @@ export default function Register({ role }: { role: Role }) {
       if (id) window.turnstile?.remove(id);
     };
   }, [step, lang, attempt, reference]);
-  const available = data?.slots.some(
-    (s) => s.date === date && s.status === "available",
-  );
-  function conflict() {
+  const slotStatus = data?.slots.find((s) => s.date === date)?.status;
+  const available = slotStatus === "available";
+
+  async function dropHold() {
+    const current = hold.current;
+    hold.current = undefined;
+    setHoldUntil(0);
+    if (current)
+      await request("hold/release", { role, ...current }).catch(
+        () => undefined,
+      );
+  }
+
+  function returnToCalendar(reason?: Key) {
     key.current = "";
     select("");
     go(0);
-    warn("conflict");
+    warn(reason);
+    void dropHold().then(() => refresh().catch(() => undefined));
     window.scrollTo(0, 0);
   }
+
   useEffect(() => {
-    if (date && !available && !key.current && !pending.current && !reference)
-      conflict();
-  }, [available, date, reference]);
+    if (!date || key.current || pending.current || reference) return;
+    if (
+      slotStatus === "booked" ||
+      slotStatus === "blocked" ||
+      slotStatus === "elapsed"
+    )
+      returnToCalendar("conflict");
+    else if (step === 0 && slotStatus === "held" && hold.current?.date !== date)
+      returnToCalendar("heldElsewhere");
+  }, [slotStatus, date, step, reference]);
+
+  useEffect(() => {
+    if (!holdUntil || reference) return;
+    const timer = setTimeout(
+      () => {
+        // A submitted request may already have booked the slot. Preserve its replay key.
+        if (!pending.current && !key.current) returnToCalendar("holdExpired");
+      },
+      Math.max(0, holdUntil - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [holdUntil, reference]);
+
+  async function startHold() {
+    if (pending.current || !open || (!available && hold.current?.date !== date))
+      return;
+    pending.current = true;
+    lock(true);
+    warn(undefined);
+    try {
+      if (hold.current?.date !== date) {
+        await dropHold();
+        hold.current = { date, holdToken: crypto.randomUUID() };
+      }
+      const result = await request("hold", { role, ...hold.current });
+      setHoldUntil(Date.now() + result.remainingSeconds * 1000);
+      go(1);
+    } catch (e) {
+      if (e === "heldElsewhere" || e === "closed") returnToCalendar(e);
+      else warn(e === "limit" ? "limit" : "network");
+    } finally {
+      pending.current = false;
+      lock(false);
+    }
+  }
+
   async function confirm() {
-    if (pending.current || !token || !person) return;
+    if (pending.current || !token || !person || !hold.current) return;
+    if (!key.current && Date.now() >= holdUntil) {
+      returnToCalendar("holdExpired");
+      return;
+    }
     pending.current = true;
     lock(true);
     warn(undefined);
@@ -139,9 +220,13 @@ export default function Register({ role }: { role: Role }) {
       const latest = await refresh();
       if (
         !key.current &&
-        !latest.slots.some((s) => s.date === date && s.status === "available")
+        latest.slots.some(
+          (s) =>
+            s.date === date &&
+            ["booked", "blocked", "elapsed"].includes(s.status),
+        )
       ) {
-        conflict();
+        returnToCalendar("conflict");
         return;
       }
       key.current ||= crypto.randomUUID();
@@ -150,14 +235,24 @@ export default function Register({ role }: { role: Role }) {
         role,
         details: form,
         key: key.current,
+        holdToken: hold.current.holdToken,
         token,
       });
       if (!result.reference) throw Error();
+      hold.current = undefined;
+      setHoldUntil(0);
       done(result.reference);
       await refresh().catch(() => undefined);
     } catch (e) {
-      if (e === "conflict") conflict();
-      else warn(typeof e === "string" && e in t ? (e as Key) : "network");
+      if (e === "conflict" || e === "holdExpired" || e === "heldElsewhere")
+        returnToCalendar(e);
+      else {
+        if (e === "duplicate" || e === "closed" || e === "invalid")
+          key.current = "";
+        if (!key.current && Date.now() >= holdUntil)
+          returnToCalendar("holdExpired");
+        else warn(typeof e === "string" && e in t ? (e as Key) : "network");
+      }
       verify("");
       reset((v) => v + 1);
       await refresh().catch(() => undefined);
@@ -232,10 +327,12 @@ export default function Register({ role }: { role: Role }) {
           )}
           <button
             className="cta"
-            disabled={!available || !open}
-            onClick={() => go(1)}
+            disabled={
+              busy || !open || (!available && hold.current?.date !== date)
+            }
+            onClick={startHold}
           >
-            {t.continue}
+            {busy ? t.loading : t.continue}
           </button>
         </div>
       ) : (
@@ -243,6 +340,7 @@ export default function Register({ role }: { role: Role }) {
           {t.selected} · {label(date, lang)}
         </p>
       )}
+      {step > 0 && holdUntil > 0 && <HoldCountdown until={holdUntil} />}
       {step === 1 && <Fields value={form} set={set} next={() => go(2)} />}
       {step === 2 && person && (
         <>
@@ -270,9 +368,15 @@ export default function Register({ role }: { role: Role }) {
           className="back"
           disabled={busy}
           onClick={() => {
-            key.current = "";
-            go(step - 1);
-            warn(undefined);
+            if (step === 1) returnToCalendar();
+            else {
+              key.current = "";
+              if (Date.now() >= holdUntil) returnToCalendar("holdExpired");
+              else {
+                go(1);
+                warn(undefined);
+              }
+            }
           }}
         >
           {step === 2 ? t.edit : t.back}
