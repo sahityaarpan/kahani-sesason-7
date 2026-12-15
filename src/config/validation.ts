@@ -22,6 +22,7 @@ export const details = z
       .max(40)
       .regex(/^\+?[\d ()-]+$/),
     consent: z.literal(true),
+    whatsappReminders: z.boolean().optional(),
   })
   .transform((v, ctx) => {
     const p = parsePhoneNumberFromString(v.phone, {

@@ -7,7 +7,7 @@ export const event = {
   zone: "Asia/Kolkata",
   dubai: "Asia/Dubai",
   utc: "15:30:00",
-  policy: "1",
+  policy: "2",
   retentionDays: 90,
   poster: "assets/event-poster.jpeg",
 };

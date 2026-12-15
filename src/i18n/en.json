@@ -17,7 +17,7 @@
   "anchorCTA": "Register as Anchor",
   "notice": "Each participant can register for only one Sunday in {year}, either as a storyteller or as an anchor.",
   "warning": "Please note: You can register only once in {year}, either as a storyteller or as an anchor.",
-  "policy": "We collect your name, phone number with country code, email, role, date and consent record to manage bookings, prevent duplicates and contact you about this event. Only authorized organizers and the services processing registrations can access these details. They are never shown publicly. Cloudflare checks requests for bots. Sharing is optional. For corrections, cancellation or deletion, contact the organizer via the link below with your booking reference. The organizer schedules deletion after the season.",
+  "policy": "We collect your name, phone number with country code, email, role, date and consent record to manage bookings, prevent duplicates and contact you about this event. Only authorized organizers and the services processing registrations can access these details. They are never shown publicly. Cloudflare checks requests for bots. Sharing is optional. For corrections, cancellation or deletion, contact the organizer via the link below with your booking reference. The organizer schedules deletion after the season. We use Google to send booking emails, calendar invitations and email reminders. If you opt in to a WhatsApp reminder, we use WhatsApp to send it to your registered number.",
   "missing": "We couldn’t find that page.",
   "choose": "Choose Your Preferred Sunday",
   "enter": "Enter Your Details",
@@ -66,5 +66,6 @@
   "step": "Step",
   "role": "Role",
   "date": "Date",
-  "time": "Time"
+  "time": "Time",
+  "whatsappConsent": "Send me a WhatsApp reminder five days before my event (optional)."
 }

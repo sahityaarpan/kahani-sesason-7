@@ -1,7 +1,15 @@
 import { booking } from "../../src/config/validation.ts";
 import { event, roles, type Role, type Slot } from "../../src/config/event";
-import type { D1Database, RateLimit } from "@cloudflare/workers-types";
-export interface Env {
+import { admin } from "./admin";
+import { processNotifications } from "./notifications";
+import type { Providers } from "./notification-providers";
+import type {
+  D1Database,
+  RateLimit,
+  ExecutionContext,
+} from "@cloudflare/workers-types";
+export interface Env extends Providers {
+  ADMIN_PASSWORD?: string;
   DB: D1Database;
   LIMIT: RateLimit;
   TURNSTILE_SECRET: string;
@@ -61,7 +69,10 @@ async function read(req: Request) {
   }
 }
 export default {
-  async fetch(req: Request, env: Env) {
+  async scheduled(_event: unknown, env: Env) {
+    await processNotifications(env);
+  },
+  async fetch(req: Request, env: Env, ctx?: ExecutionContext) {
     const url = new URL(req.url),
       origin = req.headers.get("Origin") || "";
     const dev = ["localhost", "127.0.0.1"].includes(url.hostname);
@@ -85,6 +96,7 @@ export default {
       Response.json(data, { status, headers });
     const fail = (error: string, status: number) => reply({ error }, status);
     try {
+      if (url.pathname.startsWith("/admin")) return await admin(req, env, url);
       if ((!dev && url.protocol !== "https:") || (origin && !allowed))
         return fail("security", 403);
       if (req.method === "OPTIONS")
@@ -164,8 +176,8 @@ export default {
       try {
         const result = await db
           .prepare(
-            `INSERT INTO registrations(booking_reference,slot_id,full_name,country_iso_code,country_dial_code,phone_e164,email,normalized_email,consent_given,privacy_policy_version,idempotency_key,fingerprint)
- SELECT ?,slot_id,?,?,?,?,?,?,1,?,?,? FROM event_slots WHERE role=? AND event_date=?`,
+            `INSERT INTO registrations(booking_reference,slot_id,full_name,country_iso_code,country_dial_code,phone_e164,email,normalized_email,consent_given,privacy_policy_version,idempotency_key,fingerprint,whatsapp_reminders)
+ SELECT ?,slot_id,?,?,?,?,?,?,1,?,?,?,? FROM event_slots WHERE role=? AND event_date=?`,
           )
           .bind(
             reference,
@@ -178,11 +190,17 @@ export default {
             event.policy,
             id,
             fingerprint,
+            Number(d.whatsappReminders === true),
             role,
             date,
           )
           .run();
-        if (result.meta.changes > 0) return reply({ reference }, 201);
+        if (result.meta.changes > 0) {
+          ctx?.waitUntil(
+            processNotifications(env, reference).catch(() => undefined),
+          );
+          return reply({ reference }, 201);
+        }
         return fail("invalid", 400);
       } catch (e) {
         const retry = await replay();

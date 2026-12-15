@@ -20,10 +20,10 @@ export async function setup() {
     sql
       .replaceAll(">CURRENT_TIMESTAMP", ">(SELECT now FROM test_time)")
       .replaceAll("<=CURRENT_TIMESTAMP", "<=(SELECT now FROM test_time)");
-  for (const file of ["0001", "0002", "0002"]) {
+  for (const file of ["0001", "0002", "0002", "0003_notifications"]) {
     const sql = readFileSync("backend/migrations/" + file + ".sql", "utf8");
     const statements = sql
-      .split(/;\r?\n(?=CREATE|INSERT INTO settings|$)/)
+      .split(/;\r?\n(?=CREATE|INSERT INTO (?:settings|notification_jobs)|$)/)
       .filter((v) => v.trim());
     for (const statement of statements)
       await db.prepare(freeze(statement)).run();

@@ -93,7 +93,7 @@ for (const [i, role] of ["storyteller", "anchor"].entries())
     await expect(page.locator("[autocomplete=name]")).toHaveValue("अनु शर्मा");
     await page.locator("[type=tel]").fill("+91 98765432" + (10 + i));
     await page.locator("[type=email]").fill(role + "@example.com");
-    await page.locator("[type=checkbox]").check();
+    await page.locator("[type=checkbox]").first().check();
     await page.locator("form button").click();
     await page.getByText("English").click();
     await expect(page.getByText("Confirm Registration")).toBeEnabled();

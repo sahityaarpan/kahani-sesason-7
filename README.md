@@ -2,7 +2,7 @@
 
 Hindi-first registration for Sahitya Arpan Dubai, Season 7, every Sunday in 2027 at 21:00 India / 19:30 UAE. The official supplied JPEG remains unchanged. The header shows the poster’s circular logo through CSS. No new QR code or contact address was created.
 
-[Deployment instructions](docs/DEPLOY.md) · [Organizer operations](docs/ORGANIZER.md) · [Verification and outstanding work](DEVELOPMENT_STATUS.md)
+[Deployment instructions](docs/DEPLOY.md) · [Organizer operations](docs/ORGANIZER.md) · [Notification setup](docs/NOTIFICATIONS.md) · [Verification and outstanding work](DEVELOPMENT_STATUS.md)
 
 [Desktop](docs/screens/desktop.png) · [Mobile](docs/screens/mobile.png) · [Calendar](docs/screens/calendar.png)
 
@@ -31,6 +31,6 @@ npx.cmd wrangler deploy --dry-run --config backend/wrangler.jsonc
 - The Worker accepts JSON of up to 8 KiB. It checks schema, IP rate limit, challenge hostname and action. It never logs the payload. CORS allows only the specified Pages origin, plus loopback during local development. All projects under that hostname share the origin. CORS is not authentication.
 - D1 holds the authoritative slots and registrations. An insert trigger checks the global switch, block and event cutoff in the same statement. Partial indexes protect each role slot, normalized email and international phone across both roles. Names alone never identify a duplicate. There is no OTP. A person using two different pairs of contacts can evade these checks.
 - A random key and normalized payload digest bind retries to the original submission. A retry needs fresh bot verification. After an uncertain connection, retry on the same review screen. Reloading or editing discards the key. Public responses never return contact details.
-- The event starts at 15:30 UTC. The registration cutoff is that instant. Calendar downloads have no end time. No email or SMS is sent. WhatsApp opens a draft without name, reference, phone or email to avoid personal data in URLs. The downloaded image and clipboard text include the participant name and reference.
-- The Worker exposes no admin routes. Organizers use the local tool with an account-scoped Cloudflare token. The CLI reads live data from Cloudflare. Local CSV files belong outside this project.
+- The event starts at 15:30 UTC. The registration cutoff is that instant. Calendar downloads have no end time. Gmail and Google Calendar send booking messages and invitations once authorized. Gmail and opted-in WhatsApp reminders are scheduled five days before the event. WhatsApp opens a draft without name, reference, phone or email to avoid personal data in URLs. The downloaded image and clipboard text include the participant name and reference.
+- The Worker hosts a private organizer schedule and native Excel download. The local tool still supports organizer edits through the Cloudflare D1 API. The CLI reads live data from Cloudflare. Local CSV files belong outside this project.
 - The production workflow uploads only `dist`. The test harness is separate from both production entry points. Do not upload the entire project as a static site.

@@ -1,6 +1,22 @@
 {
-"name":"kahani-sesason-7","main":"src/index.ts","compatibility_date":"2026-10-01",
-"d1_databases":[{"binding":"DB","database_name":"kahani-sesason-7","database_id":"a40713fa-0ecc-41b2-bd04-f29e922b3378","migrations_dir":"migrations"}],
-"ratelimits":[{"name":"LIMIT","namespace_id":"2027","simple":{"limit":10,"period":60}}],
-"observability":{"enabled":false}
+  "name": "kahani-sesason-7",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kahani-sesason-7",
+      "database_id": "a40713fa-0ecc-41b2-bd04-f29e922b3378",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "ratelimits": [
+    {
+      "name": "LIMIT",
+      "namespace_id": "2027",
+      "simple": { "limit": 10, "period": 60 },
+    },
+  ],
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "observability": { "enabled": false },
 }

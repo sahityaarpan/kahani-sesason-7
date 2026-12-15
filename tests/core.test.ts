@@ -3,6 +3,8 @@ import { beforeAll, afterAll, it, expect, vi } from "vitest";
 import { csv, query, schedule, type Row } from "../scripts/report";
 import { setup } from "./db";
 import worker from "../backend/src/index";
+import { processNotifications } from "../backend/src/notifications";
+import { unzipSync, strFromU8 } from "fflate";
 import { sundays, label, start } from "../src/config/event";
 const origin = "https://sahityaarpan.github.io";
 let app: Awaited<ReturnType<typeof setup>>;
@@ -205,4 +207,140 @@ it("invalid data and security", async () => {
     ).status,
   ).toBe(403);
   expect((await post({})).status).toBe(400);
+});
+it("queues opted-in notifications once, sends them privately and stops after cancellation", async () => {
+  const isolated = await setup();
+  const env = {
+    ...isolated.env,
+    GOOGLE_CLIENT_ID: "test",
+    GOOGLE_CLIENT_SECRET: "test",
+    GOOGLE_REFRESH_TOKEN: "test",
+    WHATSAPP_ACCESS_TOKEN: "test",
+    WHATSAPP_PHONE_NUMBER_ID: "12345",
+    WHATSAPP_GRAPH_VERSION: "v23.0",
+    WHATSAPP_TEMPLATE_NAME: "registration_reminder",
+    WHATSAPP_TEMPLATE_LANGUAGE: "en",
+  };
+  const sent: { url: string; body: Record<string, unknown> }[] = [];
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.includes("siteverify")) return original(url, init);
+    if (url.includes("oauth2.googleapis.com"))
+      return Response.json({ access_token: "test-access" });
+    sent.push({ url, body: JSON.parse(String(init.body)) });
+    return Response.json({ id: "sample" });
+  });
+  try {
+    const makeBooking = async (i: number, whatsappReminders: boolean) => {
+      const booking = data(i);
+      const response = await call(
+        "register",
+        { ...booking, details: { ...booking.details, whatsappReminders } },
+        origin,
+        env,
+      );
+      expect(response.status).toBe(201);
+      return (await response.json()).reference as string;
+    };
+    const reference = await makeBooking(20, true);
+    const optedOut = await makeBooking(21, false);
+    const registration = (ref: string) =>
+      env.DB.prepare(
+        "SELECT registration_id FROM registrations WHERE booking_reference=?",
+      )
+        .bind(ref)
+        .first<number>("registration_id");
+    const id = await registration(reference);
+    const other = await registration(optedOut);
+    const jobs = (
+      await env.DB.prepare(
+        "SELECT kind,due_at FROM notification_jobs WHERE registration_id=? ORDER BY kind",
+      )
+        .bind(id)
+        .all()
+    ).results;
+    expect(jobs.map((job) => job.kind)).toEqual([
+      "calendar",
+      "confirmation",
+      "email_reminder",
+      "whatsapp_reminder",
+    ]);
+    const fiveDaysEarlier = new Date(
+      start(sundays[20]).getTime() - 5 * 86400000,
+    )
+      .toISOString()
+      .slice(0, 19)
+      .replace("T", " ");
+    expect(jobs[2].due_at).toBe(fiveDaysEarlier);
+    expect(jobs[3].due_at).toBe(fiveDaysEarlier);
+    expect(
+      await env.DB.prepare(
+        "SELECT count(*) n FROM notification_jobs WHERE registration_id=? AND kind='whatsapp_reminder'",
+      )
+        .bind(other)
+        .first("n"),
+    ).toBe(0);
+    await env.DB.prepare(
+      "UPDATE registrations SET status='cancelled' WHERE registration_id=?",
+    )
+      .bind(other)
+      .run();
+    await env.DB.prepare(
+      "UPDATE notification_jobs SET due_at='2026-12-14 23:59:00', expires_at='2026-12-15 01:00:00'",
+    ).run();
+    await Promise.all([processNotifications(env), processNotifications(env)]);
+    await processNotifications(env);
+    expect(sent).toHaveLength(4);
+    const calendar = sent.find((item) =>
+      item.url.includes("www.googleapis.com/calendar"),
+    )!;
+    expect(calendar.url).toContain("hindisahityaarpan%40gmail.com");
+    expect(calendar.url).toContain("sendUpdates=all");
+    expect(calendar.body.attendees).toEqual([{ email: "p20@example.com" }]);
+    expect(calendar.body.start).toEqual({
+      dateTime: start(sundays[20]).toISOString(),
+      timeZone: "Asia/Kolkata",
+    });
+    const mail = sent.filter((item) =>
+      item.url.includes("gmail.googleapis.com"),
+    );
+    expect(mail).toHaveLength(2);
+    for (const item of mail) {
+      expect(
+        Buffer.from(String(item.body.raw), "base64url").toString(),
+      ).toContain("To: p20@example.com");
+    }
+    const wa = sent.find((item) => item.url.includes("graph.facebook.com"))!;
+    expect(wa.body.to).toBe("919876543220");
+  } finally {
+    vi.stubGlobal("fetch", original);
+    await isolated.close();
+  }
+});
+
+it("protects the admin schedule and exports an XLSX with both roles", async () => {
+  const password = "synthetic-test-password-only";
+  const env = { ...app.env, ADMIN_PASSWORD: password };
+  const fetchAdmin = (path: string, authenticated: boolean) =>
+    worker.fetch(
+      new Request("https://example.workers.dev" + path, {
+        headers: authenticated
+          ? { Authorization: "Basic " + btoa("organizer:" + password) }
+          : {},
+      }),
+      env,
+    );
+  expect((await fetchAdmin("/admin", false)).status).toBe(401);
+  expect((await fetchAdmin("/admin/schedule.xlsx", false)).status).toBe(401);
+  const response = await fetchAdmin("/admin", true);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.text()).toContain("Sunday, 3 January 2027");
+  const excel = await fetchAdmin("/admin/schedule.xlsx", true);
+  expect(excel.headers.get("content-type")).toContain("spreadsheetml");
+  const files = unzipSync(new Uint8Array(await excel.arrayBuffer()));
+  const worksheet = strFromU8(files["xl/worksheets/sheet1.xml"]);
+  expect(worksheet).toContain("Anchor email");
+  expect(worksheet).toContain("Storyteller email");
+  expect(worksheet.match(/<row r=/g)).toHaveLength(53);
+  expect(worksheet).not.toContain("<f>");
 });

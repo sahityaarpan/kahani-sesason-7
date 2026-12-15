@@ -1,6 +1,12 @@
 # Organizer operations
 
-The organizer interface runs in a private terminal. No web administrator routes exist. Use only a trusted computer and a private Windows profile protected with device encryption. Do not screen-share, record terminal output or use a transcript during these operations.
+Open the [private organizer schedule](https://kahani-sesason-7.rahulsharma-rahul.workers.dev/admin), sign in as `organizer`, and select **Download Excel** for one row per Sunday with both roles side by side. The password is the Worker’s `ADMIN_PASSWORD` secret. It must be a strong, unique password of 24–128 printable ASCII characters without spaces. Set it in the event Worker’s Variables and Secrets screen or run the following command and enter the password in its prompt.
+
+```powershell
+npx.cmd wrangler secret put ADMIN_PASSWORD --profile kahaniyan-production --config backend/wrangler.jsonc
+```
+
+Use the terminal below for cancellations, corrections and other changes. Use a private Windows profile without recording session output.
 
 ## Authenticate for the session
 

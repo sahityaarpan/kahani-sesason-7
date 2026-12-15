@@ -27,6 +27,7 @@ export const initial = {
   country: "IN",
   email: "",
   consent: false,
+  whatsappReminders: false,
 };
 export default function Fields({
   value,
@@ -51,7 +52,7 @@ export default function Fields({
     (title(c) + " " + c).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const result = details.safeParse(value);
-  function error(field: keyof typeof initial) {
+  function error(field: Exclude<keyof typeof initial, "whatsappReminders">) {
     return submitted &&
       result.error?.issues.some((x) => x.path[0] === field) ? (
       <span role="alert">{t[`bad${field}`]}</span>
@@ -142,6 +143,16 @@ export default function Fields({
         {t.consent}
       </label>
       {error("consent")}
+      <label className="agree">
+        <input
+          type="checkbox"
+          checked={value.whatsappReminders}
+          onChange={(e) =>
+            set({ ...value, whatsappReminders: e.target.checked })
+          }
+        />
+        {t.whatsappConsent}
+      </label>
       <a href="#privacy" target="_blank" rel="noopener">
         {t.privacy}
       </a>
