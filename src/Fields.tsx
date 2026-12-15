@@ -1,26 +1,13 @@
 import { details } from "./config/validation.ts";
 import { useState } from "react";
 import {
-  getCountries,
-  getCountryCallingCode,
   parsePhoneNumberFromString,
   type CountryCode,
 } from "libphonenumber-js/max";
 import { useWords } from "./ui";
 
-const first: CountryCode[] = [
-  "IN",
-  "AE",
-  "US",
-  "GB",
-  "CA",
-  "AU",
-  "SA",
-  "QA",
-  "OM",
-  "SG",
-];
-const countries = [...new Set([...first, ...getCountries()])];
+import CountryPicker from "./CountryPicker";
+
 export const initial = {
   name: "",
   phone: "",
@@ -38,19 +25,8 @@ export default function Fields({
   set: (v: typeof initial) => void;
   next: () => void;
 }) {
-  const { lang, t } = useWords(),
-    [query, search] = useState(""),
-    [submitted, validate] = useState(false);
-  const names = new Intl.DisplayNames(lang, { type: "region" });
-  const title = (c: CountryCode) =>
-    String.fromCodePoint(...[...c].map((ch) => ch.charCodeAt(0) + 127397)) +
-    " " +
-    names.of(c) +
-    " +" +
-    getCountryCallingCode(c);
-  const options = countries.filter((c) =>
-    (title(c) + " " + c).toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const { t } = useWords();
+  const [submitted, validate] = useState(false);
   const result = details.safeParse(value);
   function error(field: Exclude<keyof typeof initial, "whatsappReminders">) {
     return submitted &&
@@ -77,36 +53,11 @@ export default function Fields({
         />
         {error("name")}
       </label>
-      <label>
-        {t.search}
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-        />
-      </label>
-      <label>
-        {t.country}
-        <select
-          value={value.country}
-          onChange={(e) => {
-            set({ ...value, country: e.target.value });
-            search("");
-          }}
-        >
-          {!options.includes(value.country as CountryCode) && (
-            <option value={value.country}>
-              {title(value.country as CountryCode)}
-            </option>
-          )}
-          {options.map((c) => (
-            <option key={c} value={c}>
-              {title(c)}
-            </option>
-          ))}
-        </select>
-        {error("country")}
-      </label>
+      <CountryPicker
+        country={value.country as CountryCode}
+        onSelect={(country) => set({ ...value, country })}
+      />
+      {error("country")}
       <label>
         {t.phone}
         <input

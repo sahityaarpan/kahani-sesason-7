@@ -390,6 +390,62 @@ select {
   background: white;
   font-weight: 400;
 }
+.country-picker {
+  position: relative;
+}
+.country-control {
+  position: relative;
+}
+.country-control input {
+  padding-right: 38px;
+}
+.country-control svg {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 17px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.country-options,
+.country-picker .country-no-results {
+  position: absolute;
+  z-index: 2;
+  width: 100%;
+  margin: 4px 0 0;
+  border: 1px solid #857c7c;
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 6px 15px #20203722;
+}
+.country-options {
+  padding: 4px;
+  list-style: none;
+  max-height: min(220px, 35dvh);
+  overflow-y: auto;
+}
+.country-options:empty {
+  display: none;
+}
+.country-options li {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.country-options li[aria-selected="true"] {
+  font-weight: 700;
+}
+.country-options li:hover,
+.country-options li[data-active="true"] {
+  background: var(--soft);
+  color: var(--green);
+}
+.country-picker .country-no-results {
+  padding: 8px 12px;
+}
 .agree {
   display: flex;
   align-items: center;

@@ -36,6 +36,7 @@
   "phone": "Mobile Number",
   "email": "Email Address",
   "consent": "I agree that my information may be used for event registration and related communication.",
+  "noCountries": "No countries match your search.",
   "badname": "Enter a name of 2 to 100 characters.",
   "badphone": "Check your mobile number and country.",
   "badcountry": "Choose a country.",

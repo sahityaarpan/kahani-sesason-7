@@ -86,12 +86,24 @@ for (const [i, role] of ["storyteller", "anchor"].entries())
     await page.locator(".sunday-dates .available").first().click();
     await page.getByText("Continue").click();
 
+    const country = page.getByRole("combobox", { name: "Country Code" });
+    await expect(country).toHaveValue("India +91");
+    await country.fill("+971");
+    await expect(page.getByRole("option")).toHaveText(
+      "United Arab Emirates +971",
+    );
+    await country.press("ArrowDown");
+    await country.press("Enter");
+    await expect(country).toHaveValue("United Arab Emirates +971");
+    await expect(page.getByRole("listbox")).toBeHidden();
+
     await page.locator("form button").click();
     await expect(page.getByText("Enter a valid email address.")).toBeVisible();
     await page.locator("[autocomplete=name]").fill("अनु शर्मा");
     await page.getByText("हिन्दी").click();
     await expect(page.locator("[autocomplete=name]")).toHaveValue("अनु शर्मा");
     await page.locator("[type=tel]").fill("+91 98765432" + (10 + i));
+    await expect(page.getByRole("combobox")).toHaveValue(/\+91$/);
     await page.locator("[type=email]").fill(role + "@example.com");
     await page.locator("[type=checkbox]").first().check();
     await page.locator("form button").click();
