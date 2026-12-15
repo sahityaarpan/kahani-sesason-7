@@ -97,15 +97,32 @@ for (const [i, role] of ["storyteller", "anchor"].entries())
     await expect(country).toHaveValue("United Arab Emirates +971");
     await expect(page.getByRole("listbox")).toBeHidden();
 
-    await page.locator("form button").click();
-    await expect(page.getByText("Enter a valid email address.")).toBeVisible();
     await page.locator("[autocomplete=name]").fill("अनु शर्मा");
+    await page.locator("[type=checkbox]").first().check();
+    const phone = page.getByLabel("Mobile Number");
+    const email = page.getByLabel("Email Address");
+    await phone.fill("050123456");
+    await email.fill("participant@");
+    await expect(phone).toHaveAttribute("aria-invalid", "true");
+    await expect(
+      page.getByText("Check your mobile number and country."),
+    ).toBeVisible();
+    await email.blur();
+    await expect(email).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("Enter a valid email address.")).toBeVisible();
+    await page.locator("form button").click();
+    await expect(
+      page.getByRole("button", { name: "Confirm Registration" }),
+    ).toHaveCount(0);
+    await email.fill(role + "@example.com");
+    await page.locator("form button").click();
+    await expect(
+      page.getByRole("button", { name: "Confirm Registration" }),
+    ).toHaveCount(0);
     await page.getByText("हिन्दी").click();
     await expect(page.locator("[autocomplete=name]")).toHaveValue("अनु शर्मा");
     await page.locator("[type=tel]").fill("+91 98765432" + (10 + i));
     await expect(page.getByRole("combobox")).toHaveValue(/\+91$/);
-    await page.locator("[type=email]").fill(role + "@example.com");
-    await page.locator("[type=checkbox]").first().check();
     await page.locator("form button").click();
     await page.getByText("English").click();
     await expect(page.getByText("Confirm Registration")).toBeEnabled();

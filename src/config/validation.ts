@@ -5,6 +5,23 @@ import {
   type CountryCode,
 } from "libphonenumber-js/max";
 import { roles, sundays } from "./event.ts";
+
+const phoneFields = z.object({
+  country: z.string().refine(isSupportedCountry),
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .regex(/^\+?[\d ()-]+$/),
+});
+
+function parsePhone(value: z.output<typeof phoneFields>) {
+  return parsePhoneNumberFromString(value.phone, {
+    defaultCountry: value.country as CountryCode,
+    extract: false,
+  });
+}
+
 export const details = z
   .object({
     name: z
@@ -15,25 +32,29 @@ export const details = z
       .max(100)
       .regex(/^(?=.*\p{L})[\p{L}\p{M} .’'·\-\u200c\u200d]+$/u),
     email: z.string().trim().max(254).toLowerCase().pipe(z.email()),
-    country: z.string().refine(isSupportedCountry),
-    phone: z
-      .string()
-      .trim()
-      .max(40)
-      .regex(/^\+?[\d ()-]+$/),
+    ...phoneFields.shape,
     consent: z.literal(true),
     whatsappReminders: z.boolean().optional(),
   })
-  .transform((v, ctx) => {
-    const p = parsePhoneNumberFromString(v.phone, {
-      defaultCountry: v.country as CountryCode,
-      extract: false,
-    });
-    if (!p?.isValid() || p.country !== v.country) {
-      ctx.addIssue({ code: "custom", message: "phone", path: ["phone"] });
-      return z.NEVER;
-    }
-    return { ...v, phone: p.number, dial: "+" + p.countryCallingCode };
+  .refine(
+    (value) => {
+      const phone = parsePhone(value);
+      return phone?.isValid() && phone.country === value.country;
+    },
+    {
+      path: ["phone"],
+      message: "phone",
+      // Check the number even when an unrelated field, such as email, is invalid.
+      when: ({ value }) => phoneFields.safeParse(value).success,
+    },
+  )
+  .transform((value) => {
+    const phone = parsePhone(value)!;
+    return {
+      ...value,
+      phone: phone.number,
+      dial: "+" + phone.countryCallingCode,
+    };
   });
 export const booking = z
   .object({

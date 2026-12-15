@@ -62,6 +62,14 @@ it("seed is repeatable", async () =>
     await app.env.DB.prepare("SELECT count(*) n FROM event_slots").first("n"),
   ).toBe(104));
 it("validates and normalizes", () => {
+  const badContact = details.safeParse({
+    ...person,
+    email: "participant@",
+    phone: "98765432",
+  });
+  expect(badContact.error?.issues.map((issue) => issue.path[0])).toEqual(
+    expect.arrayContaining(["email", "phone"]),
+  );
   expect(details.parse({ ...person, phone: "+91 98765-43210" }).phone).toBe(
     "+919876543210",
   );
@@ -191,6 +199,17 @@ it("handles preflight, limits, oversized requests and invalid dates in storage",
     ).rejects.toThrow();
 });
 it("invalid data and security", async () => {
+  const input = data();
+  for (const contact of [
+    { email: "participant@" },
+    { phone: "98765432" },
+    { phone: "+971 50 123 4567" },
+  ]) {
+    expect(
+      (await post({ ...input, details: { ...input.details, ...contact } }))
+        .status,
+    ).toBe(400);
+  }
   for (const date of ["2027-01-02", "2026-12-27", "2028-01-02"])
     expect((await post({ ...data(), date })).status).toBe(400);
   expect((await post({ ...data(), token: "bad" })).status).toBe(403);

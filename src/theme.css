@@ -390,6 +390,9 @@ select {
   background: white;
   font-weight: 400;
 }
+input[aria-invalid="true"] {
+  border-color: var(--red);
+}
 .country-picker {
   position: relative;
 }
