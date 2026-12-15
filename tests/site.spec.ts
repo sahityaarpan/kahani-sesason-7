@@ -21,7 +21,9 @@ test.beforeEach(async ({ page }) => {
     }),
   );
 });
-test("poster, mobile, Hindi default, routes and list", async ({ page }) => {
+test("poster, mobile, Hindi default, routes and annual Sunday calendar", async ({
+  page,
+}) => {
   await page.goto("./");
   await expect(page.locator("html")).toHaveAttribute("lang", "hi");
   await expect(page.locator(".art img")).toBeVisible();
@@ -35,19 +37,31 @@ test("poster, mobile, Hindi default, routes and list", async ({ page }) => {
   await screenshot(page, "mobile");
   await page.goto("./#anchor");
   await page.reload();
-  await expect(page.locator(".grid .available")).toHaveCount(5);
+  await expect(page.locator(".calendar-month")).toHaveCount(12);
+  await expect(page.locator(".sunday-dates button")).toHaveCount(52);
   await screenshot(page, "calendar");
   await page.getByText("English").click();
   await page.reload();
-  await page.getByText("Available Dates").click();
-  await expect(page.locator(".list button")).toHaveCount(52);
+  await expect(page.getByRole("heading", { name: "January" })).toBeVisible();
+  const lastSunday = page.getByRole("button", {
+    name: /^Sunday, 26 December 2027/,
+  });
+  await lastSunday.click();
+  await expect(lastSunday).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport();
+  const dates = await page
+    .locator(".sunday-dates button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("aria-label")),
+    );
+  expect(dates.every((date) => date?.startsWith("Sunday,"))).toBe(true);
   await page.goto("./#privacy");
   await expect(page.locator("h1")).toHaveText("Privacy Policy");
 });
 test("a newly unavailable date preserves form input", async ({ page }) => {
   await page.goto("./#anchor");
   await page.getByText("English").click();
-  await page.locator(".grid .available").nth(2).click();
+  await page.locator(".sunday-dates .available").nth(2).click();
   await page.getByText("Continue").click();
   await page.locator("[autocomplete=name]").fill("Test Reader");
   await page.route("**/api/availability*", async (route) => {
@@ -59,8 +73,8 @@ test("a newly unavailable date preserves form input", async ({ page }) => {
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );
-  await expect(page.locator(".grid .blocked")).toBeDisabled();
-  await page.locator(".grid .available").first().click();
+  await expect(page.locator(".sunday-dates .blocked")).toBeDisabled();
+  await page.locator(".sunday-dates .available").first().click();
   await page.getByText("Continue").click();
   await expect(page.locator("[autocomplete=name]")).toHaveValue("Test Reader");
 });
@@ -69,7 +83,7 @@ for (const [i, role] of ["storyteller", "anchor"].entries())
     await page.setViewportSize({ width: 320, height: 740 });
     await page.goto("./#" + role);
     await page.getByText("English").click();
-    await page.locator(".grid .available").first().click();
+    await page.locator(".sunday-dates .available").first().click();
     await page.getByText("Continue").click();
 
     await page.locator("form button").click();
@@ -106,5 +120,5 @@ for (const [i, role] of ["storyteller", "anchor"].entries())
       expect((await download).suggestedFilename()).toMatch(/png|ics/);
     }
     await page.reload();
-    await expect(page.locator(".grid .booked")).toBeDisabled();
+    await expect(page.locator(".sunday-dates .booked")).toBeDisabled();
   });

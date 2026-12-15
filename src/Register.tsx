@@ -35,7 +35,6 @@ async function request(path: string, body?: unknown) {
 export default function Register({ role }: { role: Role }) {
   const { lang, t } = useWords();
   const [data, save] = useState<Schedule>(),
-    [month, move] = useState(-1),
     [date, select] = useState(""),
     [step, go] = useState(0),
     [form, set] = useState(initial);
@@ -59,15 +58,6 @@ export default function Register({ role }: { role: Role }) {
     if (n === sequence.current) {
       save(schedule);
       setOpen(config.open);
-      move((m) =>
-        m >= 0
-          ? m
-          : Number(
-              schedule.slots
-                .find((s) => s.status === "available")
-                ?.date.slice(5, 7) || 1,
-            ) - 1,
-      );
       warn((e) => (e === "network" && !key.current ? undefined : e));
     }
     return schedule;
@@ -84,7 +74,7 @@ export default function Register({ role }: { role: Role }) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [month]);
+  }, [role]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [step, reference]);
@@ -179,7 +169,7 @@ export default function Register({ role }: { role: Role }) {
   if (reference && person)
     return <Confirmation {...{ date, role, reference, name: person.name }} />;
   return (
-    <main className="panel">
+    <main className={step === 0 ? "panel calendar-panel" : "panel"}>
       <div className="brand" lang="hi">
         {event.title}
       </div>
@@ -221,31 +211,37 @@ export default function Register({ role }: { role: Role }) {
           !error && t.loading
         ) : (
           <Calendar
-            {...{ data, month, move, date }}
+            data={data}
+            date={date}
             select={(d) => {
               warn(undefined);
               select(d);
-              requestAnimationFrame(() =>
-                document
-                  .querySelector(".choice")
-                  ?.scrollIntoView({ block: "nearest" }),
-              );
             }}
           />
         ))}
-      {date && (
+      {step === 0 ? (
+        <div
+          className={
+            date && open ? "calendar-actions sticky" : "calendar-actions"
+          }
+        >
+          {date && (
+            <p className="choice" aria-live="polite">
+              {t.selected} · {label(date, lang)}
+            </p>
+          )}
+          <button
+            className="cta"
+            disabled={!available || !open}
+            onClick={() => go(1)}
+          >
+            {t.continue}
+          </button>
+        </div>
+      ) : (
         <p className="choice" aria-live="polite">
           {t.selected} · {label(date, lang)}
         </p>
-      )}
-      {!step && (
-        <button
-          className="cta"
-          disabled={!available || !open}
-          onClick={() => go(1)}
-        >
-          {t.continue}
-        </button>
       )}
       {step === 1 && <Fields value={form} set={set} next={() => go(2)} />}
       {step === 2 && person && (
